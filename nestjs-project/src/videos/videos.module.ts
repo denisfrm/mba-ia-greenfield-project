@@ -1,7 +1,9 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ChannelsModule } from '../channels/channels.module';
+import queueConfig from '../config/queue.config';
 import { StorageModule } from '../storage/storage.module';
 import { Video } from './entities/video.entity';
 import { VideoQueueService } from './video-queue.service';
@@ -16,7 +18,19 @@ import { VideosService } from './videos.service';
     ChannelsModule,
     StorageModule,
     TypeOrmModule.forFeature([Video]),
-    BullModule.registerQueue({ name: VIDEO_PROCESSING_QUEUE }),
+    BullModule.registerQueueAsync({
+      name: VIDEO_PROCESSING_QUEUE,
+      inject: [queueConfig.KEY],
+      useFactory: (config: ConfigType<typeof queueConfig>) => ({
+        connection: {
+          host: config.host,
+          port: config.port,
+          // Fails at once when Redis drops, so completing an upload never hangs.
+          enableOfflineQueue: false,
+        },
+        prefix: config.prefix,
+      }),
+    }),
   ],
   controllers: [VideosController],
   providers: [

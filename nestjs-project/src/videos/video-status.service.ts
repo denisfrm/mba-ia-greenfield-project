@@ -5,6 +5,7 @@ import { Video, VideoErrorReason, VideoStatus } from './entities/video.entity';
 import {
   CLAIM_LEASE_MINUTES,
   MAX_PROCESSING_ATTEMPTS,
+  STALLED_AFTER_SECONDS,
 } from './videos.constants';
 
 const NOT_CLAIMED = `(claimed_at IS NULL OR claimed_at < now() - interval '${CLAIM_LEASE_MINUTES} minutes')`;
@@ -79,6 +80,28 @@ export class VideoStatusService {
       .andWhere(NOT_CLAIMED)
       .execute();
     return result.affected === 1;
+  }
+
+  /** Videos in `processing` that no run holds, queued more than a minute ago. */
+  async findStalled(): Promise<string[]> {
+    const videos = await this.videoRepository
+      .createQueryBuilder()
+      .select('id')
+      .where({ status: VideoStatus.PROCESSING })
+      .andWhere(
+        `queued_at < now() - interval '${STALLED_AFTER_SECONDS} seconds'`,
+      )
+      .andWhere(NOT_CLAIMED)
+      .orderBy('queued_at')
+      .getRawMany<{ id: string }>();
+    return videos.map(({ id }) => id);
+  }
+
+  async touchQueuedAt(id: string): Promise<void> {
+    await this.videoRepository.update(
+      { id, status: VideoStatus.PROCESSING },
+      { queued_at: () => 'now()' },
+    );
   }
 
   async markError(id: string, reason: VideoErrorReason): Promise<boolean> {

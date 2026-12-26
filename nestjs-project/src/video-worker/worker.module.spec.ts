@@ -1,5 +1,8 @@
+import { getQueueToken } from '@nestjs/bullmq';
 import { NestFactory } from '@nestjs/core';
+import type { Queue } from 'bullmq';
 import { VideoProcessor } from './video.processor';
+import { VIDEO_MAINTENANCE_QUEUE } from './worker.constants';
 import { WorkerModule } from './worker.module';
 
 describe('WorkerModule', () => {
@@ -11,6 +14,12 @@ describe('WorkerModule', () => {
     const processor = app.get(VideoProcessor);
     await processor.worker.waitUntilReady();
     expect(processor.worker.isRunning()).toBe(true);
+
+    const maintenance = app.get<Queue>(getQueueToken(VIDEO_MAINTENANCE_QUEUE));
+    const schedulers = await maintenance.getJobSchedulers();
+    expect(schedulers.map(({ name, every }) => [name, every])).toEqual([
+      ['recover-videos', 60_000],
+    ]);
     await app.close();
   }, 30000);
 });

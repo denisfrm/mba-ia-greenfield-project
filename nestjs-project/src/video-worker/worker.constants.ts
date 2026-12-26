@@ -9,3 +9,7 @@ export const THUMBNAIL_POSITION = 0.1;
 /** Outlives the longest run, so a URL never expires halfway. */
 export const INTERNAL_URL_TTL_SECONDS = 600;
 export const PROCESSING_CONCURRENCY = 2;
+
+export const VIDEO_MAINTENANCE_QUEUE = 'video-maintenance';
+export const RECOVER_VIDEOS_JOB = 'recover-videos';
+export const RECOVER_VIDEOS_INTERVAL_MS = 60_000;

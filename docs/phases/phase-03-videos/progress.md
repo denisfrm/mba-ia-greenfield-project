@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 4/9 completed
+**SIs:** 5/9 completed
 
 ### SI-03.1 — Infrastructure and the minimal path
 - **Status:** completed
@@ -22,3 +22,8 @@
 - **Status:** completed
 - **Tests:** slice gate 70/70 passing (media.service.integration-spec.ts, video-processing.service.integration-spec.ts and the earlier video suites)
 - **Observations:** FFmpeg also reports a dropped connection as invalid data, so network messages are checked first and treated as temporary.
+
+### SI-03.5 — Recovery
+- **Status:** completed
+- **Tests:** slice gate 76/76 passing (video-recovery.service.integration-spec.ts, worker.module.spec.ts and the earlier video suites)
+- **Observations:** BullMQ waits without limit when Redis was already down at start, even with the offline queue disabled, so enqueueing has its own 5 s limit.

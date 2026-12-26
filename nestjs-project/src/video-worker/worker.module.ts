@@ -9,8 +9,11 @@ import storageConfig from '../config/storage.config';
 import { UsersModule } from '../users/users.module';
 import { VideosModule } from '../videos/videos.module';
 import { MediaService } from './media.service';
+import { MaintenanceProcessor } from './maintenance.processor';
 import { VideoProcessingService } from './video-processing.service';
+import { VideoRecoveryService } from './video-recovery.service';
 import { VideoProcessor } from './video.processor';
+import { VIDEO_MAINTENANCE_QUEUE } from './worker.constants';
 
 /** Root module of the worker process. The API never imports the processors. */
 @Module({
@@ -44,7 +47,14 @@ import { VideoProcessor } from './video.processor';
     // Channel relates to User, so TypeORM needs its entity registered too.
     UsersModule,
     VideosModule,
+    BullModule.registerQueue({ name: VIDEO_MAINTENANCE_QUEUE }),
   ],
-  providers: [MediaService, VideoProcessingService, VideoProcessor],
+  providers: [
+    MaintenanceProcessor,
+    MediaService,
+    VideoProcessingService,
+    VideoProcessor,
+    VideoRecoveryService,
+  ],
 })
 export class WorkerModule {}

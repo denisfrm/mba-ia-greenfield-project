@@ -3,7 +3,7 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-12-24T11:46:33-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-26T16:02:09-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-26T16:12:57-03:00"
   docs/phases/phase-02-auth/context.md: "2026-12-24T11:46:33-03:00"
 ---
 
@@ -36,6 +36,22 @@ sources_mtime:
 **Sequencing notes:** Depends on Fase 01 and Fase 02.
 
 **Neighbors (for boundary detection only):** Fase 02 — Cadastro, Login e Gerenciamento de Conta (prior), Fase 04 — Gerenciamento de Vídeos e Canal (next).
+
+**Requirements:** the approved criteria are in `phase-03-videos.md`, under Requirements.
+
+**Product decisions, in the user's words:**
+
+| Question | Answer |
+|----------|--------|
+| Who can watch and download | "Só o dono (Recommended)" |
+| What the owner can do after an error | "Só ver o erro (Recommended)" |
+| Where the title comes from | "Opcional, usa o arquivo (Recommended)" |
+| Accepted formats | "Só MP4 e WebM" |
+| Limit of uploads in progress | "Sem limite por canal (Recommended)" |
+| What must never happen | "Acesso de terceiros, Perder o original, Bytes pela API, Vídeo preso ou falso pronto" |
+| WebM with no duration in its header | "Sim, pode marcaro video como erro com motivo proprio." |
+| A MOV declared as MP4, or an MKV declared as WebM, is accepted when it has video and duration | yes |
+| Only starting an upload counts towards the 10 requests per minute | yes |
 
 ## Decisions Index
 
@@ -78,7 +94,7 @@ _Source files:_
 **Recommendation:** **Option A (BullMQ + Redis)** — it gives retry, backoff and crash recovery without custom code, has the official NestJS module, and is a distinct queue service as the architecture requires. The price is Redis and a non-atomic enqueue. Option B is technically stronger on atomicity and would win if a separate queue service were not a requirement.
 
 **Revisions:**
-- 2026-12-26 — BullMQ 6 needs `ioredis` installed explicitly; version 5 is used because TypeORM 0.3 refuses 6. A worker killed twice during a job makes BullMQ fail that job as stalled without running the handler, so the TD-08 sweep must also cover failed jobs **[spike 2026-12-26]**.
+- 2026-12-26 — BullMQ 6 needs `ioredis` installed explicitly; version 5 is used because TypeORM 0.3 refuses 6. `@nestjs/bullmq` stays on 11.0.5, because version 12 ships only ES modules. A worker killed twice during a job makes BullMQ fail that job as stalled without running the handler, so the TD-08 sweep must also cover failed jobs **[spike 2026-12-26]**.
 
 **Libraries:** `bullmq@^6.9.1`, `@nestjs/bullmq@^11.0.5`, `ioredis@^5.11.1`
 
@@ -175,4 +191,4 @@ _No inherited deferred capabilities affect this phase._
 
 ## Testing Requirements
 
-Refer to the `testing-guide-nestjs-project` Skill. Storage, queue, database and FFmpeg are exercised for real.
+Refer to the `testing-guide-nestjs-project` Skill. Storage, queue, database and FFmpeg are exercised for real; the commands are in `nestjs-project/CLAUDE.md`, under Test execution.

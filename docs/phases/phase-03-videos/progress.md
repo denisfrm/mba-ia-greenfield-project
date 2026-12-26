@@ -5,7 +5,7 @@
 
 ### SI-03.1 — Infrastructure and the minimal path
 - **Status:** completed
-- **Tests:** 26/26 passing (migrations.integration-spec.ts, video.entity.integration-spec.ts, storage.service.integration-spec.ts, video-processing.service.integration-spec.ts, worker.module.spec.ts, videos-upload.e2e-spec.ts); `scripts/check-infra.sh` ok
+- **Tests:** 26/26 passing (migrations.integration-spec.ts, video.entity.integration-spec.ts, storage.service.integration-spec.ts, video-processing.service.integration-spec.ts, worker.module.integration-spec.ts, videos-upload.e2e-spec.ts); `scripts/check-infra.sh` ok
 - **Observations:** `@nestjs/bullmq` 12 ships only ES modules, so 11.0.5 is used. TypeORM 0.3 refuses `ioredis` 6, so 5.11.1 is used. Tests now run on their own database, buckets and queue prefix; before, they wiped the development database.
 
 ### SI-03.2 — Upload rules
@@ -25,7 +25,7 @@
 
 ### SI-03.5 — Recovery
 - **Status:** completed
-- **Tests:** slice gate 76/76 passing (video-recovery.service.integration-spec.ts, worker.module.spec.ts and the earlier video suites)
+- **Tests:** slice gate 76/76 passing (video-recovery.service.integration-spec.ts, worker.module.integration-spec.ts and the earlier video suites)
 - **Observations:** BullMQ waits without limit when Redis was already down at start, even with the offline queue disabled, so enqueueing has its own 5 s limit.
 
 ### SI-03.6 — Streaming, download and access
@@ -40,7 +40,7 @@
 
 ### SI-03.8 — Cleanup of abandoned uploads
 - **Status:** completed
-- **Tests:** slice gate 123/123 passing (upload-cleanup.service.integration-spec.ts, worker.module.spec.ts and the earlier video suites)
+- **Tests:** slice gate 123/123 passing (upload-cleanup.service.integration-spec.ts, worker.module.integration-spec.ts and the earlier video suites)
 - **Observations:** none
 
 ### SI-03.9 — Documentation

@@ -9,5 +9,10 @@ export const ACCEPTED_CONTENT_TYPES = ['video/mp4', 'video/webm'] as const;
 export const PUBLIC_ID_BYTES = 8;
 export const MAX_PUBLIC_ID_ATTEMPTS = 5;
 
+export const MAX_PROCESSING_ATTEMPTS = 3;
+export const FIRST_RETRY_DELAY_MS = 30_000;
+/** Longer than any run, so an older claim belongs to a worker that died. */
+export const CLAIM_LEASE_MINUTES = 6;
+
 export const VIDEO_PROCESSING_QUEUE = 'video-processing';
 export const PROCESS_VIDEO_JOB = 'process-video';

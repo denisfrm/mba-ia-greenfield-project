@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 3/9 completed
+**SIs:** 4/9 completed
 
 ### SI-03.1 — Infrastructure and the minimal path
 - **Status:** completed
@@ -17,3 +17,8 @@
 - **Status:** completed
 - **Tests:** slice gate 50/50 passing (video-uploads.service.integration-spec.ts, videos-upload.e2e-spec.ts and the earlier video suites)
 - **Observations:** A part replaced between the check and the completion also answers UPLOAD_INCOMPLETE.
+
+### SI-03.4 — Processing failures
+- **Status:** completed
+- **Tests:** slice gate 70/70 passing (media.service.integration-spec.ts, video-processing.service.integration-spec.ts and the earlier video suites)
+- **Observations:** FFmpeg also reports a dropped connection as invalid data, so network messages are checked first and treated as temporary.

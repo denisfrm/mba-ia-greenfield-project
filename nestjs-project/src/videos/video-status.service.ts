@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Video, VideoStatus } from './entities/video.entity';
+import { Video, VideoErrorReason, VideoStatus } from './entities/video.entity';
+import {
+  CLAIM_LEASE_MINUTES,
+  MAX_PROCESSING_ATTEMPTS,
+} from './videos.constants';
+
+const NOT_CLAIMED = `(claimed_at IS NULL OR claimed_at < now() - interval '${CLAIM_LEASE_MINUTES} minutes')`;
 
 export interface ProcessingResult {
   durationSeconds: number;
@@ -28,6 +34,57 @@ export class VideoStatusService {
     const result = await this.videoRepository.update(
       { id, status: VideoStatus.DRAFT },
       { status: VideoStatus.PROCESSING, queued_at: () => 'now()' },
+    );
+    return result.affected === 1;
+  }
+
+  /**
+   * Takes one attempt, unless another run holds the video. Counting here and
+   * not in the queue keeps the limit when a job is lost and enqueued again.
+   */
+  async claimAttempt(id: string): Promise<boolean> {
+    const result = await this.videoRepository
+      .createQueryBuilder()
+      .update()
+      .set({
+        processing_attempts: () => 'processing_attempts + 1',
+        claimed_at: () => 'now()',
+      })
+      .where({ id, status: VideoStatus.PROCESSING })
+      .andWhere('processing_attempts < :max', { max: MAX_PROCESSING_ATTEMPTS })
+      .andWhere(NOT_CLAIMED)
+      .execute();
+    return result.affected === 1;
+  }
+
+  /** Gives the claim back for a retry; a claim taken since then is kept. */
+  async releaseAttempt(id: string, attempt: number): Promise<void> {
+    await this.videoRepository.update(
+      { id, status: VideoStatus.PROCESSING, processing_attempts: attempt },
+      { claimed_at: null },
+    );
+  }
+
+  /** Ends a video whose last run died without recording a result. */
+  async failWhenAttemptsAreUsedUp(id: string): Promise<boolean> {
+    const result = await this.videoRepository
+      .createQueryBuilder()
+      .update()
+      .set({
+        status: VideoStatus.ERROR,
+        error_reason: VideoErrorReason.PROCESSING_FAILED,
+      })
+      .where({ id, status: VideoStatus.PROCESSING })
+      .andWhere('processing_attempts >= :max', { max: MAX_PROCESSING_ATTEMPTS })
+      .andWhere(NOT_CLAIMED)
+      .execute();
+    return result.affected === 1;
+  }
+
+  async markError(id: string, reason: VideoErrorReason): Promise<boolean> {
+    const result = await this.videoRepository.update(
+      { id, status: VideoStatus.PROCESSING },
+      { status: VideoStatus.ERROR, error_reason: reason },
     );
     return result.affected === 1;
   }

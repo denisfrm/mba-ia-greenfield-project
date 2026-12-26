@@ -1,12 +1,26 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { Injectable } from '@nestjs/common';
-import { MEDIA_COMMAND_TIMEOUT_MS, THUMBNAIL_WIDTH } from './worker.constants';
+import { VideoErrorReason } from '../videos/entities/video.entity';
+import { MediaCommandError, RejectedMediaError } from './media.errors';
+import {
+  ACCEPTED_DEMUXERS,
+  ACCEPTED_PROTOCOLS,
+  MEDIA_COMMAND_MAX_OUTPUT_BYTES,
+  MEDIA_COMMAND_TIMEOUT_MS,
+  THUMBNAIL_WIDTH,
+} from './worker.constants';
 
 const run = promisify(execFile);
-const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
+
+const INVALID_FILE_MESSAGES =
+  /Invalid data found when processing input|Format not on whitelist/;
+/** A dropped connection also reads as invalid data, but says so first. */
+const NETWORK_MESSAGES =
+  /Stream ends prematurely|Server returned|Connection|timed out|Input\/output error/i;
 
 export interface MediaInfo {
+  videoStreamIndex: number;
   durationSeconds: number;
   width: number;
   height: number;
@@ -15,13 +29,17 @@ export interface MediaInfo {
   container: string;
 }
 
+interface ProbeStream {
+  index: number;
+  codec_type: string;
+  codec_name: string;
+  width?: number;
+  height?: number;
+  disposition: { attached_pic: number };
+}
+
 interface ProbeOutput {
-  streams: {
-    codec_type: string;
-    codec_name: string;
-    width?: number;
-    height?: number;
-  }[];
+  streams: ProbeStream[];
   format: { format_name: string; duration?: string };
 }
 
@@ -29,24 +47,32 @@ interface ProbeOutput {
 @Injectable()
 export class MediaService {
   async probe(url: string): Promise<MediaInfo> {
-    const { stdout } = await run(
-      'ffprobe',
-      [
-        ...['-v', 'error'],
-        ...['-of', 'json'],
-        ...[
-          '-show_entries',
-          'format=format_name,duration:stream=codec_type,codec_name,width,height',
-        ],
-        url,
+    const output = await this.runCommand('ffprobe', [
+      ...['-v', 'error'],
+      ...['-of', 'json'],
+      ...[
+        '-show_entries',
+        'format=format_name,duration:stream=index,codec_type,codec_name,width,height:stream_disposition=attached_pic',
       ],
-      { timeout: MEDIA_COMMAND_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES },
+      ...inputFrom(url),
+    ]);
+    const { streams, format } = JSON.parse(output.toString()) as ProbeOutput;
+
+    // Cover art is stored as a video stream with a single picture.
+    const video = streams.find(
+      (stream) =>
+        stream.codec_type === 'video' && !stream.disposition.attached_pic,
     );
-    const { streams, format } = JSON.parse(stdout) as ProbeOutput;
-    const video = streams.find((s) => s.codec_type === 'video')!;
-    const audio = streams.find((s) => s.codec_type === 'audio');
+    if (!video) throw new RejectedMediaError(VideoErrorReason.NO_VIDEO_STREAM);
+
+    const durationSeconds = Number(format.duration);
+    if (!(durationSeconds > 0)) {
+      throw new RejectedMediaError(VideoErrorReason.DURATION_UNKNOWN);
+    }
+    const audio = streams.find((stream) => stream.codec_type === 'audio');
     return {
-      durationSeconds: Number(format.duration),
+      videoStreamIndex: video.index,
+      durationSeconds,
       width: video.width!,
       height: video.height!,
       videoCodec: video.codec_name,
@@ -56,24 +82,53 @@ export class MediaService {
   }
 
   /** Returns a JPEG, or an empty buffer when there is no frame at that time. */
-  async extractFrame(url: string, atSeconds: number): Promise<Buffer> {
-    const { stdout } = await run(
-      'ffmpeg',
-      [
-        ...['-v', 'error'],
-        ...['-ss', atSeconds.toFixed(3)],
-        ...['-i', url],
-        ...['-frames:v', '1'],
-        ...['-vf', `scale=${THUMBNAIL_WIDTH}:-2`],
-        ...['-f', 'image2pipe', '-c:v', 'mjpeg'],
-        'pipe:1',
-      ],
-      {
+  async extractFrame(
+    url: string,
+    streamIndex: number,
+    atSeconds: number,
+  ): Promise<Buffer> {
+    return this.runCommand('ffmpeg', [
+      ...['-v', 'error'],
+      ...['-ss', atSeconds.toFixed(3)],
+      ...inputFrom(url),
+      ...['-map', `0:${streamIndex}`],
+      ...['-frames:v', '1'],
+      ...['-vf', `scale=${THUMBNAIL_WIDTH}:-2`],
+      ...['-f', 'image2pipe', '-c:v', 'mjpeg'],
+      'pipe:1',
+    ]);
+  }
+
+  private async runCommand(command: string, args: string[]): Promise<Buffer> {
+    try {
+      const { stdout } = await run(command, args, {
         encoding: 'buffer',
         timeout: MEDIA_COMMAND_TIMEOUT_MS,
-        maxBuffer: MAX_OUTPUT_BYTES,
-      },
-    );
-    return stdout;
+        maxBuffer: MEDIA_COMMAND_MAX_OUTPUT_BYTES,
+      });
+      return stdout;
+    } catch (error) {
+      const stderr = String((error as { stderr?: Buffer }).stderr ?? '');
+      if (
+        INVALID_FILE_MESSAGES.test(stderr) &&
+        !NETWORK_MESSAGES.test(stderr)
+      ) {
+        throw new RejectedMediaError(VideoErrorReason.INVALID_FILE);
+      }
+      // The original error holds the signed URL, which must not reach the logs.
+      const details = stderr.replace(/https?:\/\/\S+/g, '<url>').trim();
+      throw new MediaCommandError(
+        `${command} failed: ${details || 'no output, or timed out'}`,
+      );
+    }
   }
+}
+
+/** The whitelists stop a playlist from making FFmpeg open other addresses. */
+function inputFrom(url: string): string[] {
+  return [
+    ...['-protocol_whitelist', ACCEPTED_PROTOCOLS],
+    ...['-format_whitelist', ACCEPTED_DEMUXERS],
+    ...['-i', url],
+  ];
 }

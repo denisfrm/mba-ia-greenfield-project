@@ -1,7 +1,12 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { PROCESS_VIDEO_JOB, VIDEO_PROCESSING_QUEUE } from './videos.constants';
+import {
+  FIRST_RETRY_DELAY_MS,
+  MAX_PROCESSING_ATTEMPTS,
+  PROCESS_VIDEO_JOB,
+  VIDEO_PROCESSING_QUEUE,
+} from './videos.constants';
 
 export interface ProcessVideoJobData {
   videoId: string;
@@ -19,7 +24,13 @@ export class VideoQueueService {
     await this.queue.add(
       PROCESS_VIDEO_JOB,
       { videoId },
-      { jobId: videoId, removeOnComplete: true, removeOnFail: true },
+      {
+        jobId: videoId,
+        attempts: MAX_PROCESSING_ATTEMPTS,
+        backoff: { type: 'exponential', delay: FIRST_RETRY_DELAY_MS },
+        removeOnComplete: true,
+        removeOnFail: true,
+      },
     );
   }
 }

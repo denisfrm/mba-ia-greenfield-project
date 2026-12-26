@@ -1,7 +1,8 @@
-import { randomBytes, randomUUID } from 'crypto';
+import * as crypto from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { isUniqueViolationOnColumn } from '../common/database/unique-violation.util';
 import { ChannelsService } from '../channels/channels.service';
 import { PART_URL_TTL_SECONDS } from '../storage/storage.constants';
 import { StorageService } from '../storage/storage.service';
@@ -15,7 +16,12 @@ import { Video, VideoStatus } from './entities/video.entity';
 import { partCount, partSize } from './video-parts.util';
 import { VideoQueueService } from './video-queue.service';
 import { VideoStatusService } from './video-status.service';
-import { PART_SIZE_BYTES, PUBLIC_ID_BYTES } from './videos.constants';
+import {
+  MAX_PUBLIC_ID_ATTEMPTS,
+  PART_SIZE_BYTES,
+  PUBLIC_ID_BYTES,
+} from './videos.constants';
+import { titleFromFilename } from './video-title.util';
 import { VideosService } from './videos.service';
 
 @Injectable()
@@ -34,7 +40,7 @@ export class VideoUploadsService {
 
   async start(userId: string, dto: CreateVideoDto): Promise<StartedUploadDto> {
     const channel = await this.channelsService.findByUserId(userId);
-    const id = randomUUID();
+    const id = crypto.randomUUID();
     const storageKey = `${id}/original`;
     const uploadId = await this.storageService.createMultipartUpload(
       storageKey,
@@ -42,9 +48,9 @@ export class VideoUploadsService {
     );
     const video = this.videoRepository.create({
       id,
-      public_id: randomBytes(PUBLIC_ID_BYTES).toString('base64url'),
+      public_id: this.generatePublicId(),
       channel_id: channel.id,
-      title: dto.title ?? dto.filename,
+      title: dto.title ?? titleFromFilename(dto.filename),
       original_filename: dto.filename,
       content_type: dto.content_type,
       size_bytes: dto.size_bytes,
@@ -53,7 +59,7 @@ export class VideoUploadsService {
       storage_key: storageKey,
     });
     try {
-      await this.videoRepository.insert(video);
+      await this.insertWithUniquePublicId(video);
     } catch (error) {
       await this.storageService.abortMultipartUpload(storageKey, uploadId);
       throw error;
@@ -109,6 +115,26 @@ export class VideoUploadsService {
       await this.enqueue(video.id);
     }
     return { id: video.public_id, status: VideoStatus.PROCESSING };
+  }
+
+  /** Each attempt is its own statement, so a collision leaves no open transaction. */
+  private async insertWithUniquePublicId(video: Video): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.videoRepository.insert(video);
+        return;
+      } catch (error) {
+        const canRetry =
+          attempt < MAX_PUBLIC_ID_ATTEMPTS &&
+          isUniqueViolationOnColumn(error, 'public_id');
+        if (!canRetry) throw error;
+        video.public_id = this.generatePublicId();
+      }
+    }
+  }
+
+  private generatePublicId(): string {
+    return crypto.randomBytes(PUBLIC_ID_BYTES).toString('base64url');
   }
 
   /**

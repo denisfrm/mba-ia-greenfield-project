@@ -47,6 +47,52 @@ describe('Video upload (e2e)', () => {
     });
   });
 
+  it.each([
+    [1, 1],
+    [64 * MIB, 1],
+    [10_737_418_240, 160],
+  ])('UP-02 accepts a size of %i bytes, in %i part(s)', async (size, parts) => {
+    const upload = await api.startUpload(owner, { size_bytes: size });
+    expect(upload.part_count).toBe(parts);
+  });
+
+  it('UP-06 stores the title it receives', async () => {
+    const title = 'T'.repeat(100);
+    const { id } = await api.startUpload(owner, { title });
+    expect((await findVideo(id)).title).toBe(title);
+  });
+
+  it('UP-07 uses the filename without its extension when there is no title', async () => {
+    const { id, title } = await api.startUpload(owner, {
+      filename: `${'n'.repeat(120)}.mp4`,
+    });
+    expect(title).toBe('n'.repeat(100));
+    expect((await findVideo(id)).title).toBe('n'.repeat(100));
+  });
+
+  it.each([
+    ['a type other than MP4 and WebM', { content_type: 'video/quicktime' }],
+    ['an empty file', { size_bytes: 0 }],
+    ['a file over 10 GiB', { size_bytes: 10_737_418_241 }],
+    ['a fractional size', { size_bytes: 1.5 }],
+    ['a title over 100 characters', { title: 'T'.repeat(101) }],
+    ['an empty title', { title: '' }],
+    ['a missing filename', { filename: undefined }],
+    ['a filename with a NUL character', { filename: 'a\u0000.mp4' }],
+  ])('UP-08 refuses %s and creates no video', async (_case, overrides) => {
+    const response = await api
+      .post('/videos', owner, {
+        filename: 'holiday.mp4',
+        size_bytes: 1000,
+        content_type: 'video/mp4',
+        ...overrides,
+      })
+      .expect(400);
+
+    expect(response.body).toMatchObject({ error: 'VALIDATION_ERROR' });
+    expect(await api.dataSource.getRepository(Video).count()).toBe(0);
+  });
+
   it('UP-03 answers one storage URL per part, valid for 1 hour', async () => {
     const { id } = await api.startUpload(owner, { size_bytes: 64 * MIB + 1 });
 

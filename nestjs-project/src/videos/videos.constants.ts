@@ -7,6 +7,7 @@ export const MAX_FILENAME_LENGTH = 255;
 export const ACCEPTED_CONTENT_TYPES = ['video/mp4', 'video/webm'] as const;
 
 export const PUBLIC_ID_BYTES = 8;
+export const MAX_PUBLIC_ID_ATTEMPTS = 5;
 
 export const VIDEO_PROCESSING_QUEUE = 'video-processing';
 export const PROCESS_VIDEO_JOB = 'process-video';

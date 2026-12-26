@@ -53,7 +53,7 @@ export async function storeVideoFile(
   await storageService.completeMultipartUpload(
     key,
     uploadId,
-    await storageService.listParts(key, uploadId),
+    (await storageService.listParts(key, uploadId))!,
   );
 }
 

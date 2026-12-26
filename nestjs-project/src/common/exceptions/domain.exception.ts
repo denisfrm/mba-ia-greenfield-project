@@ -54,3 +54,25 @@ export class VideoNotFoundException extends DomainException {
     super('VIDEO_NOT_FOUND', 404, 'Video not found');
   }
 }
+
+export class PartNumberOutOfRangeException extends DomainException {
+  constructor() {
+    super(
+      'PART_NUMBER_OUT_OF_RANGE',
+      400,
+      'Part number is outside the upload range',
+    );
+  }
+}
+
+export class UploadNotInProgressException extends DomainException {
+  constructor() {
+    super('UPLOAD_NOT_IN_PROGRESS', 409, 'Upload is not in progress');
+  }
+}
+
+export class UploadIncompleteException extends DomainException {
+  constructor() {
+    super('UPLOAD_INCOMPLETE', 409, 'Upload has missing parts');
+  }
+}

@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 2/9 completed
+**SIs:** 3/9 completed
 
 ### SI-03.1 — Infrastructure and the minimal path
 - **Status:** completed
@@ -12,3 +12,8 @@
 - **Status:** completed
 - **Tests:** slice gate 42/42 passing (video-title.util.spec.ts, video-uploads.service.integration-spec.ts, videos-upload.e2e-spec.ts and the earlier video suites)
 - **Observations:** Filename and title also refuse control characters, because PostgreSQL rejects a NUL and the API would answer 500.
+
+### SI-03.3 — Resume and safe completion
+- **Status:** completed
+- **Tests:** slice gate 50/50 passing (video-uploads.service.integration-spec.ts, videos-upload.e2e-spec.ts and the earlier video suites)
+- **Observations:** A part replaced between the check and the completion also answers UPLOAD_INCOMPLETE.

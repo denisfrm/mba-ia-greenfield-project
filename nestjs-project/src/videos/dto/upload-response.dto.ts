@@ -47,3 +47,22 @@ export class CompletedUploadDto {
   @ApiProperty({ enum: VideoStatus, example: VideoStatus.PROCESSING })
   status: VideoStatus;
 }
+
+export class UploadedPartDto {
+  @ApiProperty({ example: 1 })
+  part_number: number;
+
+  @ApiProperty({ example: 67_108_864 })
+  size_bytes: number;
+}
+
+export class UploadStateDto {
+  @ApiProperty({ example: 67_108_864 })
+  part_size_bytes: number;
+
+  @ApiProperty({ example: 160 })
+  part_count: number;
+
+  @ApiProperty({ type: [UploadedPartDto] })
+  uploaded_parts: UploadedPartDto[];
+}

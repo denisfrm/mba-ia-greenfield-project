@@ -3,9 +3,11 @@ import {
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListPartsCommand,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
   UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -80,58 +82,57 @@ export class StorageService implements OnApplicationShutdown {
     );
   }
 
-  async listParts(key: string, uploadId: string): Promise<StoredPart[]> {
-    const parts: StoredPart[] = [];
-    let marker: string | undefined;
-    do {
-      const page = await this.client.send(
-        new ListPartsCommand({
-          Bucket: this.config.videosBucket,
-          Key: key,
-          UploadId: uploadId,
-          PartNumberMarker: marker,
-        }),
-      );
-      for (const part of page.Parts ?? []) {
-        parts.push({
-          partNumber: part.PartNumber!,
-          sizeBytes: part.Size!,
-          etag: part.ETag!,
-        });
-      }
-      marker = page.IsTruncated ? page.NextPartNumberMarker : undefined;
-    } while (marker);
-    return parts;
+  /** `null` when the upload was already completed, aborted or expired. */
+  async listParts(key: string, uploadId: string): Promise<StoredPart[] | null> {
+    return this.ignoring(['NoSuchUpload'], null, () =>
+      this.readAllParts(key, uploadId),
+    );
   }
 
+  /** `false` when another request finished it, or replaced a part meanwhile. */
   async completeMultipartUpload(
     key: string,
     uploadId: string,
     parts: StoredPart[],
-  ): Promise<void> {
-    await this.client.send(
-      new CompleteMultipartUploadCommand({
-        Bucket: this.config.videosBucket,
-        Key: key,
-        UploadId: uploadId,
-        MultipartUpload: {
-          Parts: parts.map(({ partNumber, etag }) => ({
-            PartNumber: partNumber,
-            ETag: etag,
-          })),
-        },
-      }),
-    );
+  ): Promise<boolean> {
+    return this.ignoring(['NoSuchUpload', 'InvalidPart'], false, async () => {
+      await this.client.send(
+        new CompleteMultipartUploadCommand({
+          Bucket: this.config.videosBucket,
+          Key: key,
+          UploadId: uploadId,
+          MultipartUpload: {
+            Parts: parts.map(({ partNumber, etag }) => ({
+              PartNumber: partNumber,
+              ETag: etag,
+            })),
+          },
+        }),
+      );
+      return true;
+    });
+  }
+
+  /** `null` when the object does not exist. */
+  async getVideoSize(key: string): Promise<number | null> {
+    return this.ignoring(['NotFound', 'NoSuchKey'], null, async () => {
+      const { ContentLength } = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.config.videosBucket, Key: key }),
+      );
+      return ContentLength!;
+    });
   }
 
   async abortMultipartUpload(key: string, uploadId: string): Promise<void> {
-    await this.client.send(
-      new AbortMultipartUploadCommand({
-        Bucket: this.config.videosBucket,
-        Key: key,
-        UploadId: uploadId,
-      }),
-    );
+    await this.ignoring(['NoSuchUpload'], undefined, async () => {
+      await this.client.send(
+        new AbortMultipartUploadCommand({
+          Bucket: this.config.videosBucket,
+          Key: key,
+          UploadId: uploadId,
+        }),
+      );
+    });
   }
 
   /** URL for the worker, on the address reachable inside the network. */
@@ -160,6 +161,51 @@ export class StorageService implements OnApplicationShutdown {
       new GetObjectCommand({ Bucket: this.config.thumbnailsBucket, Key: key }),
       { expiresIn: THUMBNAIL_URL_TTL_SECONDS },
     );
+  }
+
+  private async readAllParts(
+    key: string,
+    uploadId: string,
+  ): Promise<StoredPart[]> {
+    const parts: StoredPart[] = [];
+    let marker: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListPartsCommand({
+          Bucket: this.config.videosBucket,
+          Key: key,
+          UploadId: uploadId,
+          PartNumberMarker: marker,
+        }),
+      );
+      for (const part of page.Parts ?? []) {
+        parts.push({
+          partNumber: part.PartNumber!,
+          sizeBytes: part.Size!,
+          etag: part.ETag!,
+        });
+      }
+      marker = page.IsTruncated ? page.NextPartNumberMarker : undefined;
+    } while (marker);
+    return parts;
+  }
+
+  private async ignoring<T, F>(
+    errorNames: string[],
+    fallback: F,
+    operation: () => Promise<T>,
+  ): Promise<T | F> {
+    try {
+      return await operation();
+    } catch (error) {
+      if (
+        error instanceof S3ServiceException &&
+        errorNames.includes(error.name)
+      ) {
+        return fallback;
+      }
+      throw error;
+    }
   }
 
   private createClient(endpoint: string): S3Client {

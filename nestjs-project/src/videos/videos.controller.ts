@@ -23,6 +23,7 @@ import {
   CompletedUploadDto,
   PartUrlsDto,
   StartedUploadDto,
+  UploadStateDto,
 } from './dto/upload-response.dto';
 import { VideoDetailsDto } from './dto/video-details.dto';
 import { VideoUploadsService } from './video-uploads.service';
@@ -73,12 +74,17 @@ export class VideosController {
   @ApiResponse({ status: 200, type: PartUrlsDto })
   @ApiResponse({
     status: 400,
-    description: 'Validation failed',
+    description: 'Validation failed or part number out of range',
     schema: errorSchema,
   })
   @ApiResponse({
     status: 404,
     description: 'Video not found',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The upload is not in progress',
     schema: errorSchema,
   })
   async signParts(
@@ -93,17 +99,46 @@ export class VideosController {
     );
   }
 
+  @Get(':publicId/upload')
+  @ApiOperation({
+    summary: 'Get the state of an upload',
+    description:
+      'Lists the parts storage already has, so an interrupted upload sends only the missing ones.',
+  })
+  @ApiResponse({ status: 200, type: UploadStateDto })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The upload is not in progress',
+    schema: errorSchema,
+  })
+  async getUpload(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<UploadStateDto> {
+    return this.videoUploadsService.getUpload(publicId, user.sub);
+  }
+
   @Post(':publicId/upload/complete')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Complete a video upload',
     description:
-      'Joins the stored parts and queues the video for processing, without waiting for it.',
+      'Joins the stored parts and queues the video for processing, without waiting for it. Repeating it answers the current status.',
   })
   @ApiResponse({ status: 200, type: CompletedUploadDto })
   @ApiResponse({
     status: 404,
     description: 'Video not found',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The upload has missing parts',
     schema: errorSchema,
   })
   async complete(

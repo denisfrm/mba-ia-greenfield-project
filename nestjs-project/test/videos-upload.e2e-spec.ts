@@ -1,3 +1,5 @@
+import { StorageService } from '../src/storage/storage.service';
+import { putPart } from '../src/test/video-fixtures';
 import { Video } from '../src/videos/entities/video.entity';
 import { type SignedInOwner, VideosApp } from './support/videos-app';
 
@@ -6,9 +8,11 @@ const MIB = 1024 * 1024;
 describe('Video upload (e2e)', () => {
   let api: VideosApp;
   let owner: SignedInOwner;
+  let storageService: StorageService;
 
   beforeAll(async () => {
     api = await VideosApp.start();
+    storageService = api.app.get(StorageService, { strict: false });
   });
 
   beforeEach(async () => {
@@ -125,5 +129,88 @@ describe('Video upload (e2e)', () => {
     expect(video.status).toBe('processing');
     const jobs = await api.queue.getJobs(['waiting']);
     expect(jobs.map((job) => job.data)).toEqual([{ videoId: video.id }]);
+  });
+
+  it('UP-04 resumes: lists the stored parts, so only the missing one is sent', async () => {
+    const file = Buffer.alloc(64 * MIB + 10, 7);
+    const { id } = await api.startUpload(owner, { size_bytes: file.length });
+    const { parts } = await api.signParts(owner, id, [1, 2]);
+    await putPart(parts[1].url, file.subarray(64 * MIB));
+
+    const interrupted = await api
+      .get(`/videos/${id}/upload`, owner)
+      .expect(200);
+    expect(interrupted.body).toEqual({
+      part_size_bytes: 64 * MIB,
+      part_count: 2,
+      uploaded_parts: [{ part_number: 2, size_bytes: 10 }],
+    });
+
+    await putPart(parts[0].url, file.subarray(0, 64 * MIB));
+    await api.post(`/videos/${id}/upload/complete`, owner).expect(200);
+    const video = await findVideo(id);
+    expect(video.status).toBe('processing');
+    expect(await storageService.getVideoSize(video.storage_key)).toBe(
+      file.length,
+    );
+  }, 30000);
+
+  it('UP-09 refuses to complete with a missing part and keeps the draft', async () => {
+    const { id } = await api.startUpload(owner, { size_bytes: 64 * MIB + 10 });
+    const { parts } = await api.signParts(owner, id, [2]);
+    await putPart(parts[0].url, Buffer.alloc(10));
+
+    const response = await api
+      .post(`/videos/${id}/upload/complete`, owner)
+      .expect(409);
+
+    expect(response.body).toMatchObject({ error: 'UPLOAD_INCOMPLETE' });
+    const video = await findVideo(id);
+    expect(video.status).toBe('draft');
+    expect(await storageService.getVideoSize(video.storage_key)).toBeNull();
+    expect(await api.queue.getJobCounts('waiting')).toEqual({ waiting: 0 });
+  });
+
+  it('UP-12 refuses a part number outside the upload and signs nothing', async () => {
+    const { id } = await api.startUpload(owner, { size_bytes: 1000 });
+
+    const above = await api
+      .post(`/videos/${id}/upload/part-urls`, owner, { part_numbers: [1, 2] })
+      .expect(400);
+    expect(above.body).toMatchObject({ error: 'PART_NUMBER_OUT_OF_RANGE' });
+    expect(above.body).not.toHaveProperty('parts');
+
+    for (const part_numbers of [[0], [-1], [1.5], [1, 1], []]) {
+      const response = await api
+        .post(`/videos/${id}/upload/part-urls`, owner, { part_numbers })
+        .expect(400);
+      expect(response.body).toMatchObject({ error: 'VALIDATION_ERROR' });
+    }
+  });
+
+  it('UP-14 refuses part URLs and upload state once it is no longer a draft', async () => {
+    const { id } = await api.uploadFile(owner, Buffer.alloc(1000, 1));
+    await api.post(`/videos/${id}/upload/complete`, owner).expect(200);
+
+    const urls = await api
+      .post(`/videos/${id}/upload/part-urls`, owner, { part_numbers: [1] })
+      .expect(409);
+    const state = await api.get(`/videos/${id}/upload`, owner).expect(409);
+
+    expect(urls.body).toMatchObject({ error: 'UPLOAD_NOT_IN_PROGRESS' });
+    expect(state.body).toMatchObject({ error: 'UPLOAD_NOT_IN_PROGRESS' });
+  });
+
+  it('PROC-02 completing again answers the current status and queues nothing new', async () => {
+    const { id } = await api.uploadFile(owner, Buffer.alloc(1000, 1));
+    await api.post(`/videos/${id}/upload/complete`, owner).expect(200);
+    await api.queue.drain();
+
+    const again = await api
+      .post(`/videos/${id}/upload/complete`, owner)
+      .expect(200);
+
+    expect(again.body).toEqual({ id, status: 'processing' });
+    expect(await api.queue.getJobCounts('waiting')).toEqual({ waiting: 0 });
   });
 });

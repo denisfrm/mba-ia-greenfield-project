@@ -11,13 +11,22 @@ import {
   UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
+import { StorageUnavailableException } from '../common/exceptions/domain.exception';
 import storageConfig from '../config/storage.config';
 import { attachmentDisposition } from './content-disposition.util';
 import {
+  CONNECTION_TIMEOUT_MS,
   DOWNLOAD_URL_TTL_SECONDS,
+  MAX_REQUEST_ATTEMPTS,
   PART_URL_TTL_SECONDS,
+  REQUEST_TIMEOUT_MS,
   STREAM_URL_TTL_SECONDS,
   THUMBNAIL_CONTENT_TYPE,
   THUMBNAIL_URL_TTL_SECONDS,
@@ -31,6 +40,7 @@ export interface StoredPart {
 
 @Injectable()
 export class StorageService implements OnApplicationShutdown {
+  private readonly logger = new Logger(StorageService.name);
   private readonly client: S3Client;
   /** Only signs URLs: the signature covers the host the client will call. */
   private readonly publicClient: S3Client;
@@ -232,7 +242,7 @@ export class StorageService implements OnApplicationShutdown {
   }
 
   private createClient(endpoint: string): S3Client {
-    return new S3Client({
+    const client = new S3Client({
       endpoint,
       region: this.config.region,
       credentials: {
@@ -242,6 +252,41 @@ export class StorageService implements OnApplicationShutdown {
       forcePathStyle: true,
       // Keeps checksum parameters, which the client cannot compute, out of part URLs.
       requestChecksumCalculation: 'WHEN_REQUIRED',
+      maxAttempts: MAX_REQUEST_ATTEMPTS,
+      requestHandler: {
+        connectionTimeout: CONNECTION_TIMEOUT_MS,
+        requestTimeout: REQUEST_TIMEOUT_MS,
+        throwOnRequestTimeout: true,
+      },
     });
+    // Wraps every operation, after the client's own retries.
+    client.middlewareStack.add(
+      (next) => async (args) => {
+        try {
+          return await next(args);
+        } catch (error) {
+          if (!isOutage(error)) throw error;
+          this.logger.error('Storage is unavailable', error);
+          throw new StorageUnavailableException();
+        }
+      },
+      { step: 'initialize', name: 'mapOutage' },
+    );
+    return client;
   }
+}
+
+/**
+ * Unreachable, timed out or failing by itself, as opposed to refusing a request.
+ * The SDK counts attempts only for requests it tried to send, which leaves out
+ * mistakes made while building one.
+ */
+function isOutage(error: unknown): boolean {
+  const { $metadata: metadata } = error as Partial<
+    Pick<S3ServiceException, '$metadata'>
+  >;
+  if (error instanceof S3ServiceException) {
+    return (metadata?.httpStatusCode ?? 0) >= 500;
+  }
+  return metadata?.attempts !== undefined;
 }

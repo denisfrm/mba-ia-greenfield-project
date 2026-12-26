@@ -1,3 +1,4 @@
+import storageConfig from '../src/config/storage.config';
 import { StorageService } from '../src/storage/storage.service';
 import { putPart } from '../src/test/video-fixtures';
 import { Video } from '../src/videos/entities/video.entity';
@@ -212,5 +213,70 @@ describe('Video upload (e2e)', () => {
 
     expect(again.body).toEqual({ id, status: 'processing' });
     expect(await api.queue.getJobCounts('waiting')).toEqual({ waiting: 0 });
+  });
+
+  it('UP-10 answers 503 and leaves no draft when storage is down', async () => {
+    const outage = new StorageService({
+      ...storageConfig(),
+      endpoint: 'http://minio:1',
+    });
+    const { client } = storageService as unknown as { client: unknown };
+    Object.assign(storageService, {
+      client: (outage as unknown as { client: unknown }).client,
+    });
+
+    try {
+      const response = await api
+        .post('/videos', owner, {
+          filename: 'holiday.mp4',
+          size_bytes: 1000,
+          content_type: 'video/mp4',
+        })
+        .expect(503);
+      expect(response.body).toEqual({
+        statusCode: 503,
+        error: 'STORAGE_UNAVAILABLE',
+        message: 'Storage is unavailable',
+      });
+      expect(await api.dataSource.getRepository(Video).count()).toBe(0);
+    } finally {
+      Object.assign(storageService, { client });
+      outage.onApplicationShutdown();
+    }
+  });
+
+  it('UP-11 refuses the 11th upload started in a minute from one IP', async () => {
+    for (let i = 0; i < 10; i++) await api.startUpload(owner);
+
+    await api
+      .post('/videos', owner, {
+        filename: 'holiday.mp4',
+        size_bytes: 1000,
+        content_type: 'video/mp4',
+      })
+      .expect(429);
+
+    expect(await api.dataSource.getRepository(Video).count()).toBe(10);
+  });
+
+  it('UP-13 does not limit the other video routes', async () => {
+    const { id } = await api.startUpload(owner);
+    const requests = [
+      () => api.get(`/videos/${id}`, owner),
+      () => api.get(`/videos/${id}/upload`, owner),
+      () =>
+        api.post(`/videos/${id}/upload/part-urls`, owner, {
+          part_numbers: [1],
+        }),
+      () => api.post(`/videos/${id}/upload/complete`, owner),
+      () => api.get(`/videos/${id}/stream`, owner),
+      () => api.get(`/videos/${id}/download`, owner),
+    ];
+
+    for (const send of requests) {
+      const statuses = new Set<number>();
+      for (let i = 0; i < 15; i++) statuses.add((await send()).status);
+      expect(statuses).not.toContain(429);
+    }
   });
 });

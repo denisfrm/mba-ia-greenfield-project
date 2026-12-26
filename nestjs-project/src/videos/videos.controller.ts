@@ -17,6 +17,7 @@ import {
   ApiTags,
   getSchemaPath,
 } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
@@ -44,6 +45,8 @@ const errorSchema = { $ref: getSchemaPath(ApiErrorEnvelope) };
   description: 'Missing or invalid access token',
   schema: errorSchema,
 })
+// Seeking in a player and signing parts repeat requests within a minute.
+@SkipThrottle()
 @Controller('videos')
 export class VideosController {
   constructor(
@@ -52,6 +55,7 @@ export class VideosController {
   ) {}
 
   @Post()
+  @SkipThrottle({ default: false })
   @ApiOperation({
     summary: 'Start a video upload',
     description:
@@ -61,6 +65,16 @@ export class VideosController {
   @ApiResponse({
     status: 400,
     description: 'Validation failed',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'More than 10 uploads started in a minute from one IP',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'Storage is unavailable',
     schema: errorSchema,
   })
   async start(
@@ -93,6 +107,11 @@ export class VideosController {
     description: 'The upload is not in progress',
     schema: errorSchema,
   })
+  @ApiResponse({
+    status: 503,
+    description: 'Storage is unavailable',
+    schema: errorSchema,
+  })
   async signParts(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
@@ -122,6 +141,11 @@ export class VideosController {
     description: 'The upload is not in progress',
     schema: errorSchema,
   })
+  @ApiResponse({
+    status: 503,
+    description: 'Storage is unavailable',
+    schema: errorSchema,
+  })
   async getUpload(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
@@ -145,6 +169,11 @@ export class VideosController {
   @ApiResponse({
     status: 409,
     description: 'The upload has missing parts',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'Storage is unavailable',
     schema: errorSchema,
   })
   async complete(

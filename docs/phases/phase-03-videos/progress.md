@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/9 completed
+**SIs:** 7/9 completed
 
 ### SI-03.1 — Infrastructure and the minimal path
 - **Status:** completed
@@ -32,3 +32,8 @@
 - **Status:** completed
 - **Tests:** slice gate 115/115 passing (content-disposition.util.spec.ts, videos-playback.e2e-spec.ts, videos-access.e2e-spec.ts and the earlier video suites)
 - **Observations:** The access suite compares its route list with the OpenAPI document, so a new video route without an access test fails.
+
+### SI-03.7 — Rate limit and storage outage
+- **Status:** completed
+- **Tests:** slice gate 118/118 passing (videos-upload.e2e-spec.ts and the earlier video suites)
+- **Observations:** Outage mapping also checked by hand against a refused connection, an unknown host and a storage that accepts the connection and never answers: 503 in every case.

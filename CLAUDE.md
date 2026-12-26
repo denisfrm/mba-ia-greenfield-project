@@ -10,20 +10,20 @@ More info in the project overview: [docs/project-plan.md](docs/project-plan.md)
 
 This is a monorepo with two main areas:
 
-- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for users, channels, videos, comments, etc.
+- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for auth, users, channels, videos, storage and mail, plus the video worker. See the Videos section in `nestjs-project/CLAUDE.md`.
 - `docs/` — Project documentation, architecture diagrams, and planning.
-- `next-frontend/` (Next.js) — not yet initialized
+- `next-frontend/` — Frontend (Next.js 16), with the auth screens. It has no video interface yet
 
 ## Architecture (C4 Container Diagram)
 
 See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 
 - **Frontend** (Next.js) → calls API via REST, streams from Object Storage
-- **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
-- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
-- **Database** (PostgreSQL) → users, channels, videos, comments, likes
-- **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **API** (Nest.js) → business rules, auth, reads/writes DB, signs storage URLs so clients upload and download directly, publishes jobs to queue, sends emails
+- **Video Worker** (NestJS + FFmpeg, `video-worker` service) → consumes jobs from queue, processes videos, updates DB and storage, recovers stuck videos and removes abandoned uploads
+- **Database** (PostgreSQL) → users, channels, videos; comments and likes come in later phases
+- **Object Storage** (S3; `minio` service locally) → video files and thumbnails, in private buckets
+- **Message Queue** (BullMQ on the `redis` service) → video processing and maintenance jobs
 - **Email Service** (SMTP) → account confirmation and password recovery
 
 ## Docker Networking
@@ -35,7 +35,7 @@ Inside a container, `localhost` refers to the container itself, not the host mac
 - **Correct:** `DB_HOST=db` (the Compose service name)
 - **Wrong:** `DB_HOST=localhost`
 
-This applies to all environment variables, configuration files, and code that references service hosts.
+This applies to all environment variables, configuration files, and code that references service hosts. The one exception is `S3_PUBLIC_ENDPOINT`: it signs URLs that the client opens from outside Docker, so in development it is `http://localhost:9000`.
 
 ## Working Principles
 

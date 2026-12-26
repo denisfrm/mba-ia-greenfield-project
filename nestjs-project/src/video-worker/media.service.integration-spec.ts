@@ -6,6 +6,7 @@ import {
   createAvi,
   createLiveWebm,
   createMp4,
+  createWebm,
 } from '../test/media-fixtures';
 import { MediaCommandError, RejectedMediaError } from './media.errors';
 import { MediaService } from './media.service';
@@ -38,6 +39,16 @@ describe('MediaService (integration)', () => {
     ['text', () => Buffer.from('not a video'), 'INVALID_FILE'],
     ['an empty file', () => Buffer.alloc(0), 'INVALID_FILE'],
     ['a cut MP4', () => createMp4().subarray(0, 20_000), 'INVALID_FILE'],
+    [
+      'an MP4 cut in its header',
+      () => createMp4().subarray(0, 600),
+      'INVALID_FILE',
+    ],
+    [
+      'a WebM cut in its header',
+      () => createWebm().subarray(0, 300),
+      'INVALID_FILE',
+    ],
     ['another container', createAvi, 'INVALID_FILE'],
     ['audio only', createAudio, 'NO_VIDEO_STREAM'],
     ['audio with cover art', createAudioWithCover, 'NO_VIDEO_STREAM'],
@@ -75,6 +86,26 @@ describe('MediaService (integration)', () => {
 
     expect(await probeError(url)).toBeInstanceOf(MediaCommandError);
   });
+
+  it.each([
+    ['MP4', createMp4, 3000],
+    ['WebM', createWebm, 300],
+    ['WebM', createWebm, 5000],
+  ])(
+    'PROC-07 treats a %s dropped before its first frame as temporary',
+    async (_case, createFile, sentBytes) => {
+      const file = createFile();
+      const url = await serve((_req, res) => {
+        res.writeHead(200, { 'content-length': file.length });
+        res.write(file.subarray(0, sentBytes));
+        setTimeout(() => res.destroy(), 50);
+      });
+
+      await expect(service.extractFrame(url, 0, 0)).rejects.toBeInstanceOf(
+        MediaCommandError,
+      );
+    },
+  );
 
   it('keeps signed URLs out of its error messages', async () => {
     const url = await serve((_req, res) => {

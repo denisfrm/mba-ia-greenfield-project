@@ -14,10 +14,10 @@ import {
 const run = promisify(execFile);
 
 const INVALID_FILE_MESSAGES =
-  /Invalid data found when processing input|Format not on whitelist/;
-/** A dropped connection also reads as invalid data, but says so first. */
+  /Invalid data found when processing input|Format not on whitelist|File ended prematurely|error reading header|End of file/;
+/** A dropped connection also reads as a damaged file, but says so first. */
 const NETWORK_MESSAGES =
-  /Stream ends prematurely|Server returned|Connection|timed out|Input\/output error/i;
+  /Stream ends prematurely|Server returned|Connection|timed out/i;
 
 export interface MediaInfo {
   videoStreamIndex: number;
@@ -101,15 +101,21 @@ export class MediaService {
 
   private async runCommand(command: string, args: string[]): Promise<Buffer> {
     try {
-      const { stdout } = await run(command, args, {
+      const { stdout, stderr } = await run(command, args, {
         encoding: 'buffer',
         timeout: MEDIA_COMMAND_TIMEOUT_MS,
         maxBuffer: MEDIA_COMMAND_MAX_OUTPUT_BYTES,
       });
+      // FFmpeg may count a dropped connection as the end of the file.
+      if (stdout.length === 0 && NETWORK_MESSAGES.test(stderr.toString())) {
+        throw Object.assign(new Error(), { stderr });
+      }
       return stdout;
     } catch (error) {
-      const stderr = String((error as { stderr?: Buffer }).stderr ?? '');
+      const failure = error as { stderr?: Buffer; killed?: boolean };
+      const stderr = String(failure.stderr ?? '');
       if (
+        !failure.killed &&
         INVALID_FILE_MESSAGES.test(stderr) &&
         !NETWORK_MESSAGES.test(stderr)
       ) {

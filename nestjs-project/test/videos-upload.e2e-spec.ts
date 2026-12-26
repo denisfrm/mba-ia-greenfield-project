@@ -81,6 +81,8 @@ describe('Video upload (e2e)', () => {
     ['a file over 10 GiB', { size_bytes: 10_737_418_241 }],
     ['a fractional size', { size_bytes: 1.5 }],
     ['a title over 100 characters', { title: 'T'.repeat(101) }],
+    ['a long title ending in ❤️', { title: `${'T'.repeat(99)}❤️` }],
+    ['a long filename ending in ❤️', { filename: `${'n'.repeat(254)}❤️` }],
     ['an empty title', { title: '' }],
     ['a missing filename', { filename: undefined }],
     ['a filename with a NUL character', { filename: 'a\u0000.mp4' }],

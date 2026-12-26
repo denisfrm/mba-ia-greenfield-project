@@ -47,3 +47,8 @@
 - **Status:** completed
 - **Tests:** 12/12 passing in openapi-export.integration-spec.ts, 59/59 in the video e2e suites; `scripts/check-large-upload.sh` ok: 10 GiB sent in 9 s, ready after 10 s, 48 of 48 API requests answered during it
 - **Observations:** `openapi:export` now runs from the build. Through ts-node the Swagger plugin did not apply, so every request body, the auth ones included, was exported empty. The root `CLAUDE.md` still said `next-frontend` was not initialized; corrected.
+
+### Independent verification
+- **Status:** completed
+- **Tests:** 7 new cases, in videos-upload.e2e-spec.ts, media.service.integration-spec.ts and video-processing.service.integration-spec.ts
+- **Observations:** two faults found and fixed. A long title or filename ending in an emoji such as ❤️ answered 500 instead of 400. A file cut before its first frame used all 3 attempts instead of ending at once as `INVALID_FILE`.

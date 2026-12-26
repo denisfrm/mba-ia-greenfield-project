@@ -16,15 +16,24 @@ import {
   MAX_VIDEO_SIZE_BYTES,
 } from '../videos.constants';
 
-// PostgreSQL refuses a NUL in text, which would surface as a 500.
-const NO_CONTROL_CHARACTERS = /^\P{Cc}*$/u;
+/**
+ * Matches what PostgreSQL stores: it refuses a NUL, and its length counts code
+ * points, while `@MaxLength` counts an emoji with a variation selector as one.
+ */
+const storableText = (maxLength: number) =>
+  new RegExp(`^\\P{Cc}{0,${maxLength}}$`, 'u');
+
+const storableTextMessage = (maxLength: number) =>
+  `$property must have at most ${maxLength} characters and no control characters`;
 
 export class CreateVideoDto {
   /** Name of the file being uploaded. */
   @IsString()
   @IsNotEmpty()
   @MaxLength(MAX_FILENAME_LENGTH)
-  @Matches(NO_CONTROL_CHARACTERS)
+  @Matches(storableText(MAX_FILENAME_LENGTH), {
+    message: storableTextMessage(MAX_FILENAME_LENGTH),
+  })
   filename: string;
 
   /** Exact size of the file in bytes. */
@@ -42,6 +51,8 @@ export class CreateVideoDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(MAX_TITLE_LENGTH)
-  @Matches(NO_CONTROL_CHARACTERS)
+  @Matches(storableText(MAX_TITLE_LENGTH), {
+    message: storableTextMessage(MAX_TITLE_LENGTH),
+  })
   title?: string;
 }

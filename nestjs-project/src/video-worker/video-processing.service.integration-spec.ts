@@ -25,6 +25,9 @@ import { MediaService } from './media.service';
 import { VideoProcessingService } from './video-processing.service';
 import { WorkerModule } from './worker.module';
 
+const cutMp4 = () => createMp4().subarray(0, 600);
+const cutWebm = () => createWebm().subarray(0, 5000);
+
 describe('VideoProcessingService (integration)', () => {
   let module: TestingModule;
   let dataSource: DataSource;
@@ -140,6 +143,8 @@ describe('VideoProcessingService (integration)', () => {
   });
 
   it.each([
+    ['PROC-05', 'an MP4 cut in its header', cutMp4, 'INVALID_FILE'],
+    ['PROC-05', 'a WebM cut before a frame', cutWebm, 'INVALID_FILE'],
     ['PROC-05', 'an AVI', createAvi, 'INVALID_FILE'],
     ['PROC-05', 'an audio file', createAudio, 'NO_VIDEO_STREAM'],
     ['PROC-06', 'a WebM with no duration', createLiveWebm, 'DURATION_UNKNOWN'],

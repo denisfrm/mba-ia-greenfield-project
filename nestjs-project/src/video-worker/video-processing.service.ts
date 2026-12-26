@@ -69,7 +69,9 @@ export class VideoProcessingService {
       videoStreamIndex,
       0,
     );
-    if (first.length === 0) throw new Error('No frame could be extracted');
+    if (first.length === 0) {
+      throw new RejectedMediaError(VideoErrorReason.INVALID_FILE);
+    }
     return first;
   }
 

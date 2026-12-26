@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { VideoNotFoundException } from '../common/exceptions/domain.exception';
+import {
+  VideoNotFoundException,
+  VideoNotReadyException,
+} from '../common/exceptions/domain.exception';
 import { StorageService } from '../storage/storage.service';
 import type { VideoDetailsDto } from './dto/video-details.dto';
 import { Video, VideoStatus } from './entities/video.entity';
@@ -24,6 +27,25 @@ export class VideosService {
       channel: { user_id: userId },
     });
     if (!video) throw new VideoNotFoundException();
+    return video;
+  }
+
+  async getStreamUrl(publicId: string, userId: string): Promise<string> {
+    const video = await this.findReady(publicId, userId);
+    return this.storageService.signStreamUrl(video.storage_key);
+  }
+
+  async getDownloadUrl(publicId: string, userId: string): Promise<string> {
+    const video = await this.findReady(publicId, userId);
+    return this.storageService.signDownloadUrl(
+      video.storage_key,
+      video.original_filename,
+    );
+  }
+
+  private async findReady(publicId: string, userId: string): Promise<Video> {
+    const video = await this.findOwned(publicId, userId);
+    if (video.status !== VideoStatus.READY) throw new VideoNotReadyException();
     return video;
   }
 

@@ -14,8 +14,11 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import storageConfig from '../config/storage.config';
+import { attachmentDisposition } from './content-disposition.util';
 import {
+  DOWNLOAD_URL_TTL_SECONDS,
   PART_URL_TTL_SECONDS,
+  STREAM_URL_TTL_SECONDS,
   THUMBNAIL_CONTENT_TYPE,
   THUMBNAIL_URL_TTL_SECONDS,
 } from './storage.constants';
@@ -133,6 +136,26 @@ export class StorageService implements OnApplicationShutdown {
         }),
       );
     });
+  }
+
+  async signStreamUrl(key: string): Promise<string> {
+    return getSignedUrl(
+      this.publicClient,
+      new GetObjectCommand({ Bucket: this.config.videosBucket, Key: key }),
+      { expiresIn: STREAM_URL_TTL_SECONDS },
+    );
+  }
+
+  async signDownloadUrl(key: string, filename: string): Promise<string> {
+    return getSignedUrl(
+      this.publicClient,
+      new GetObjectCommand({
+        Bucket: this.config.videosBucket,
+        Key: key,
+        ResponseContentDisposition: attachmentDisposition(filename),
+      }),
+      { expiresIn: DOWNLOAD_URL_TTL_SECONDS },
+    );
   }
 
   /** URL for the worker, on the address reachable inside the network. */

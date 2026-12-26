@@ -2,10 +2,13 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
   Post,
+  Redirect,
+  type HttpRedirectResponse,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -28,6 +31,9 @@ import {
 import { VideoDetailsDto } from './dto/video-details.dto';
 import { VideoUploadsService } from './video-uploads.service';
 import { VideosService } from './videos.service';
+
+/** A cached redirect would outlive the signed URL it points at. */
+const NEVER_CACHED = 'private, no-store';
 
 const errorSchema = { $ref: getSchemaPath(ApiErrorEnvelope) };
 
@@ -165,5 +171,65 @@ export class VideosController {
     @Param('publicId') publicId: string,
   ): Promise<VideoDetailsDto> {
     return this.videosService.getDetails(publicId, user.sub);
+  }
+
+  @Get(':publicId/stream')
+  @Redirect()
+  @Header('Cache-Control', NEVER_CACHED)
+  @ApiOperation({
+    summary: 'Watch a video',
+    description:
+      'Redirects to storage, which serves byte ranges so a player can seek.',
+  })
+  @ApiResponse({
+    status: 302,
+    description: 'Redirect to a storage URL valid for 6 hours',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The video is not ready',
+    schema: errorSchema,
+  })
+  async stream(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<HttpRedirectResponse> {
+    const url = await this.videosService.getStreamUrl(publicId, user.sub);
+    return { url, statusCode: HttpStatus.FOUND };
+  }
+
+  @Get(':publicId/download')
+  @Redirect()
+  @Header('Cache-Control', NEVER_CACHED)
+  @ApiOperation({
+    summary: 'Download a video',
+    description:
+      'Redirects to storage, which serves the original file as an attachment with its original name.',
+  })
+  @ApiResponse({
+    status: 302,
+    description: 'Redirect to a storage URL valid for 15 minutes',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The video is not ready',
+    schema: errorSchema,
+  })
+  async download(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<HttpRedirectResponse> {
+    const url = await this.videosService.getDownloadUrl(publicId, user.sub);
+    return { url, statusCode: HttpStatus.FOUND };
   }
 }

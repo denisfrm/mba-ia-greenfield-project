@@ -31,12 +31,13 @@ describe('Database migrations (integration)', () => {
 
     await dataSource.initialize();
 
-    await Promise.all([
-      ...MANAGED_TABLES.map((table) =>
-        dataSource.query(`DROP TABLE IF EXISTS "${table}" CASCADE`),
-      ),
-      dataSource.query(`DROP TABLE IF EXISTS "migrations" CASCADE`),
-    ]);
+    // One statement: concurrent CASCADE drops of related tables deadlock.
+    const tables = [...MANAGED_TABLES, 'migrations'].map((t) => `"${t}"`);
+    await dataSource.query(`DROP TABLE IF EXISTS ${tables.join(', ')} CASCADE`);
+    // Dropping the table leaves its enum type, which the migration recreates.
+    await dataSource.query(
+      `DROP TYPE IF EXISTS "verification_tokens_type_enum"`,
+    );
   });
 
   afterAll(async () => {

@@ -10,6 +10,7 @@ import { UsersModule } from '../users/users.module';
 import { VideosModule } from '../videos/videos.module';
 import { MediaService } from './media.service';
 import { MaintenanceProcessor } from './maintenance.processor';
+import { UploadCleanupService } from './upload-cleanup.service';
 import { VideoProcessingService } from './video-processing.service';
 import { VideoRecoveryService } from './video-recovery.service';
 import { VideoProcessor } from './video.processor';
@@ -52,6 +53,7 @@ import { VIDEO_MAINTENANCE_QUEUE } from './worker.constants';
   providers: [
     MaintenanceProcessor,
     MediaService,
+    UploadCleanupService,
     VideoProcessingService,
     VideoProcessor,
     VideoRecoveryService,

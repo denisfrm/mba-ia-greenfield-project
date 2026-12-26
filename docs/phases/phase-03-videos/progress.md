@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/9 completed
+**SIs:** 8/9 completed
 
 ### SI-03.1 — Infrastructure and the minimal path
 - **Status:** completed
@@ -37,3 +37,8 @@
 - **Status:** completed
 - **Tests:** slice gate 118/118 passing (videos-upload.e2e-spec.ts and the earlier video suites)
 - **Observations:** Outage mapping also checked by hand against a refused connection, an unknown host and a storage that accepts the connection and never answers: 503 in every case.
+
+### SI-03.8 — Cleanup of abandoned uploads
+- **Status:** completed
+- **Tests:** slice gate 123/123 passing (upload-cleanup.service.integration-spec.ts, worker.module.spec.ts and the earlier video suites)
+- **Observations:** none

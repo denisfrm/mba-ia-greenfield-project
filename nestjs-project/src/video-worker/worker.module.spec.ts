@@ -17,7 +17,9 @@ describe('WorkerModule', () => {
 
     const maintenance = app.get<Queue>(getQueueToken(VIDEO_MAINTENANCE_QUEUE));
     const schedulers = await maintenance.getJobSchedulers();
-    expect(schedulers.map(({ name, every }) => [name, every])).toEqual([
+    const intervals = schedulers.map(({ name, every }) => [name, every]);
+    expect(intervals.sort()).toEqual([
+      ['clean-up-uploads', 3_600_000],
       ['recover-videos', 60_000],
     ]);
     await app.close();

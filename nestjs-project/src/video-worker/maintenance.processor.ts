@@ -6,8 +6,11 @@ import {
 } from '@nestjs/bullmq';
 import { Logger, OnApplicationBootstrap } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
+import { UploadCleanupService } from './upload-cleanup.service';
 import { VideoRecoveryService } from './video-recovery.service';
 import {
+  CLEAN_UP_UPLOADS_INTERVAL_MS,
+  CLEAN_UP_UPLOADS_JOB,
   RECOVER_VIDEOS_INTERVAL_MS,
   RECOVER_VIDEOS_JOB,
   VIDEO_MAINTENANCE_QUEUE,
@@ -25,6 +28,7 @@ export class MaintenanceProcessor
   constructor(
     @InjectQueue(VIDEO_MAINTENANCE_QUEUE) private readonly queue: Queue,
     private readonly videoRecoveryService: VideoRecoveryService,
+    private readonly uploadCleanupService: UploadCleanupService,
   ) {
     super();
   }
@@ -36,12 +40,19 @@ export class MaintenanceProcessor
       { every: RECOVER_VIDEOS_INTERVAL_MS },
       { name: RECOVER_VIDEOS_JOB, opts: SCHEDULED_JOB_OPTIONS },
     );
+    await this.queue.upsertJobScheduler(
+      CLEAN_UP_UPLOADS_JOB,
+      { every: CLEAN_UP_UPLOADS_INTERVAL_MS },
+      { name: CLEAN_UP_UPLOADS_JOB, opts: SCHEDULED_JOB_OPTIONS },
+    );
   }
 
   async process(job: Job): Promise<void> {
     switch (job.name) {
       case RECOVER_VIDEOS_JOB:
         return this.videoRecoveryService.recover();
+      case CLEAN_UP_UPLOADS_JOB:
+        return this.uploadCleanupService.cleanUp();
       default:
         throw new Error(`Unknown maintenance job: ${job.name}`);
     }

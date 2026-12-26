@@ -13,3 +13,7 @@ export const PROCESSING_CONCURRENCY = 2;
 export const VIDEO_MAINTENANCE_QUEUE = 'video-maintenance';
 export const RECOVER_VIDEOS_JOB = 'recover-videos';
 export const RECOVER_VIDEOS_INTERVAL_MS = 60_000;
+export const CLEAN_UP_UPLOADS_JOB = 'clean-up-uploads';
+export const CLEAN_UP_UPLOADS_INTERVAL_MS = 60 * 60_000;
+/** Below the 10 days storage keeps unfinished uploads, set in compose.yaml. */
+export const DRAFT_LIFETIME_DAYS = 7;

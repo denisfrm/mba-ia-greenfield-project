@@ -1,0 +1,17 @@
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import type { Job } from 'bullmq';
+import type { ProcessVideoJobData } from '../videos/video-queue.service';
+import { VIDEO_PROCESSING_QUEUE } from '../videos/videos.constants';
+import { VideoProcessingService } from './video-processing.service';
+import { PROCESSING_CONCURRENCY } from './worker.constants';
+
+@Processor(VIDEO_PROCESSING_QUEUE, { concurrency: PROCESSING_CONCURRENCY })
+export class VideoProcessor extends WorkerHost {
+  constructor(private readonly videoProcessingService: VideoProcessingService) {
+    super();
+  }
+
+  async process(job: Job<ProcessVideoJobData>): Promise<void> {
+    await this.videoProcessingService.process(job.data.videoId);
+  }
+}

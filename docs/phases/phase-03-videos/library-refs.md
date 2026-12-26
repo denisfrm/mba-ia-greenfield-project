@@ -5,11 +5,11 @@ libs:
     context7_id: "/taskforcesh/bullmq"
     fetched_at: "2026-12-26T16:02:09-03:00"
   "@nestjs/bullmq":
-    version: "^12.1.0"
+    version: "^11.0.5"
     context7_id: "/nestjs/docs.nestjs.com"
     fetched_at: "2026-12-26T16:02:09-03:00"
   ioredis:
-    version: "^6.2.0"
+    version: "^5.11.1"
     context7_id: null
     fetched_at: "2026-12-26T16:02:09-03:00"
   "@aws-sdk/client-s3":
@@ -41,7 +41,7 @@ Docs came from Context7 through its HTTP API, because the MCP server is not conf
 
 ## @nestjs/bullmq
 
-**Source:** `/nestjs/docs.nestjs.com` (Context7). Maps to `phase-03-videos/TD-01` and `TD-04`. Peer range accepts NestJS 11 and BullMQ 6.
+**Source:** `/nestjs/docs.nestjs.com` (Context7). Maps to `phase-03-videos/TD-01` and `TD-04`. Peer range accepts NestJS 11 and BullMQ 6. Version 12 ships only ES modules, which this CommonJS project and its Jest setup cannot load.
 
 ```typescript
 @Processor('video-processing', { concurrency: 2 })
@@ -55,7 +55,7 @@ export class VideoProcessor extends WorkerHost {
 
 ## ioredis
 
-BullMQ 6 declares it as optional and throws at startup when it is missing, so it is installed explicitly. **[ran]** Context7 was not consulted for it: the project uses it only through BullMQ.
+BullMQ 6 declares it as optional and throws at startup when it is missing, so it is installed explicitly. **[ran]** Version 5 is used: BullMQ accepts 5 or later, and TypeORM 0.3.28 declares `^5.0.4` as a peer. Context7 was not consulted for it: the project uses it only through BullMQ.
 
 ## @aws-sdk/client-s3 and @aws-sdk/s3-request-presigner
 

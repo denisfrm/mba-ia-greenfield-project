@@ -12,6 +12,29 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    # Waits for `npm install` on a clean checkout: the bind mount hides the image's files.
+    command: sh -c 'until [ -x node_modules/.bin/ts-node ]; do sleep 5; done; exec node -r ts-node/register -r tsconfig-paths/register src/worker.ts'
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 2m
+    volumes:
+      - .:/home/node/app
+    depends_on:
+      db:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   db:
     image: postgres:17
@@ -33,4 +56,48 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # The community edition no longer publishes images; see TD-11 in docs/decisions.
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=streamtube
+      - MINIO_ROOT_PASSWORD=streamtube
+      # The default of 24h would break resuming an upload for up to 7 days.
+      - MINIO_API_STALE_UPLOADS_EXPIRY=240h
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
+  minio-init:
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mc alias set storage http://minio:9000 streamtube streamtube &&
+        mc mb --ignore-existing storage/videos storage/thumbnails
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  minio-data:
+  redis-data:

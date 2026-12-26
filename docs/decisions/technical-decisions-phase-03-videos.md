@@ -30,7 +30,7 @@ _Evidence:_ items marked **[spike 2026-12-24]** were run against `cgr.dev/chaing
 **Options:**
 
 ### Option A: BullMQ + Redis
-- `bullmq` 6.9.1 with the official `@nestjs/bullmq` 12.1.0, whose peer range accepts NestJS 11 and BullMQ 6. Adds a `redis` service.
+- `bullmq` 6.9.1 with the official `@nestjs/bullmq`, whose peer range accepts NestJS 11 and BullMQ 6. Adds a `redis` service.
 - **Pros:** Official NestJS integration. Attempts, exponential backoff and deduplication by `jobId` are built in. A job whose worker dies loses its lock and returns to the queue. Redis is the backend the BullMQ docs call the most battle-tested.
 - **Cons:** New stateful service. Enqueue is not atomic with the PostgreSQL commit, so a crash between them needs a recovery path (TD-08). Redis needs persistence enabled to keep jobs across restarts.
 
@@ -48,10 +48,10 @@ _Evidence:_ items marked **[spike 2026-12-24]** were run against `cgr.dev/chaing
 
 **Decision:** A (BullMQ + Redis)
 
-**Libraries:** `bullmq@^6.9.1`, `@nestjs/bullmq@^12.1.0`, `ioredis@^6.2.0`
+**Libraries:** `bullmq@^6.9.1`, `@nestjs/bullmq@^11.0.5`, `ioredis@^5.11.1`
 
 **Revisions:**
-- 2026-12-26 — BullMQ 6 needs `ioredis` installed explicitly (6.2.0 verified). A worker killed twice during a job makes BullMQ fail that job as stalled without running the handler, so the TD-08 sweep must also cover failed jobs **[spike 2026-12-26]**.
+- 2026-12-26 — BullMQ 6 needs `ioredis` installed explicitly; version 5 is used because TypeORM 0.3 refuses 6. `@nestjs/bullmq` stays on 11.0.5, because version 12 ships only ES modules. A worker killed twice during a job makes BullMQ fail that job as stalled without running the handler, so the TD-08 sweep must also cover failed jobs **[spike 2026-12-26]**.
 
 ---
 

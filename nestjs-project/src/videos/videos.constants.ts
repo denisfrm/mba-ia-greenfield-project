@@ -1,0 +1,12 @@
+export const MAX_VIDEO_SIZE_BYTES = 10_737_418_240;
+export const PART_SIZE_BYTES = 67_108_864;
+export const MAX_PART_COUNT = MAX_VIDEO_SIZE_BYTES / PART_SIZE_BYTES;
+
+export const MAX_TITLE_LENGTH = 100;
+export const MAX_FILENAME_LENGTH = 255;
+export const ACCEPTED_CONTENT_TYPES = ['video/mp4', 'video/webm'] as const;
+
+export const PUBLIC_ID_BYTES = 8;
+
+export const VIDEO_PROCESSING_QUEUE = 'video-processing';
+export const PROCESS_VIDEO_JOB = 'process-video';

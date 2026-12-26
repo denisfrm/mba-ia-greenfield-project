@@ -41,7 +41,7 @@ sources_mtime:
 
 | Ref | Source | Scope | Topic | Status | Decision | Libraries |
 |-----|--------|-------|-------|--------|----------|-----------|
-| phase-03-videos/TD-01 | technical-decisions-phase-03-videos.md | Backend | Job Queue Technology | decided | A (BullMQ + Redis) | bullmq@^6.9.1, @nestjs/bullmq@^12.1.0, ioredis@^6.2.0 |
+| phase-03-videos/TD-01 | technical-decisions-phase-03-videos.md | Backend | Job Queue Technology | decided | A (BullMQ + Redis) | bullmq@^6.9.1, @nestjs/bullmq@^11.0.5, ioredis@^5.11.1 |
 | phase-03-videos/TD-02 | technical-decisions-phase-03-videos.md | Cross-layer | 10GB Upload Protocol | decided | A (Presigned S3 multipart) | @aws-sdk/client-s3@^3.1197.0, @aws-sdk/s3-request-presigner@^3.1197.0 |
 | phase-03-videos/TD-03 | technical-decisions-phase-03-videos.md | Backend | Storage Layout and Endpoints | decided | B (Two private buckets) | — |
 | phase-03-videos/TD-04 | technical-decisions-phase-03-videos.md | Backend | Worker Runtime | decided | A (Separate container, same codebase) | — |
@@ -78,9 +78,9 @@ _Source files:_
 **Recommendation:** **Option A (BullMQ + Redis)** — it gives retry, backoff and crash recovery without custom code, has the official NestJS module, and is a distinct queue service as the architecture requires. The price is Redis and a non-atomic enqueue. Option B is technically stronger on atomicity and would win if a separate queue service were not a requirement.
 
 **Revisions:**
-- 2026-12-26 — BullMQ 6 needs `ioredis` installed explicitly (6.2.0 verified). A worker killed twice during a job makes BullMQ fail that job as stalled without running the handler, so the TD-08 sweep must also cover failed jobs **[spike 2026-12-26]**.
+- 2026-12-26 — BullMQ 6 needs `ioredis` installed explicitly; version 5 is used because TypeORM 0.3 refuses 6. A worker killed twice during a job makes BullMQ fail that job as stalled without running the handler, so the TD-08 sweep must also cover failed jobs **[spike 2026-12-26]**.
 
-**Libraries:** `bullmq@^6.9.1`, `@nestjs/bullmq@^12.1.0`, `ioredis@^6.2.0`
+**Libraries:** `bullmq@^6.9.1`, `@nestjs/bullmq@^11.0.5`, `ioredis@^5.11.1`
 
 ### phase-03-videos/TD-02
 

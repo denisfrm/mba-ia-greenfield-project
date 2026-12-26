@@ -3,6 +3,8 @@ import 'dotenv/config';
 import {
   BucketAlreadyOwnedByYou,
   CreateBucketCommand,
+  DeleteObjectsCommand,
+  paginateListObjectsV2,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { DataSource } from 'typeorm';
@@ -18,7 +20,7 @@ export const MIGRATIONS = [
   CreateVideos1798312476731,
 ];
 
-/** Rebuilds the test database from the migrations and creates its buckets. */
+/** Rebuilds the test database from the migrations and empties its buckets. */
 export default async function globalSetup(): Promise<void> {
   await createDatabase();
 
@@ -34,7 +36,7 @@ export default async function globalSetup(): Promise<void> {
   await dataSource.runMigrations();
   await dataSource.destroy();
 
-  await createBuckets();
+  await prepareBuckets();
 }
 
 async function createDatabase(): Promise<void> {
@@ -56,7 +58,7 @@ async function createDatabase(): Promise<void> {
   await admin.destroy();
 }
 
-async function createBuckets(): Promise<void> {
+async function prepareBuckets(): Promise<void> {
   const config = storageConfig();
   const client = new S3Client({
     endpoint: config.endpoint,
@@ -72,6 +74,14 @@ async function createBuckets(): Promise<void> {
       await client.send(new CreateBucketCommand({ Bucket }));
     } catch (error) {
       if (!(error instanceof BucketAlreadyOwnedByYou)) throw error;
+    }
+    for await (const page of paginateListObjectsV2({ client }, { Bucket })) {
+      const Objects = page.Contents?.map(({ Key }) => ({ Key }));
+      if (Objects) {
+        await client.send(
+          new DeleteObjectsCommand({ Bucket, Delete: { Objects } }),
+        );
+      }
     }
   }
   client.destroy();

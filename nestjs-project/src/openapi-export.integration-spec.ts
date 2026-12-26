@@ -2,6 +2,20 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exportSpec } from './openapi-export';
+import {
+  CLEAN_UP_UPLOADS_JOB,
+  RECOVER_VIDEOS_JOB,
+  VIDEO_MAINTENANCE_QUEUE,
+} from './video-worker/worker.constants';
+import {
+  PROCESS_VIDEO_JOB,
+  VIDEO_PROCESSING_QUEUE,
+} from './videos/videos.constants';
+
+interface OpenApiFile {
+  paths: Record<string, Record<string, unknown>>;
+  components: { schemas: Record<string, { properties: object }> };
+}
 
 describe('exportSpec (integration)', () => {
   let outputPath: string;
@@ -127,5 +141,63 @@ describe('exportSpec (integration)', () => {
         expect((operation.summary as string).length).toBeGreaterThan(0);
       }
     }
+  });
+
+  describe('documentation in the repository', () => {
+    const root = join(__dirname, '..');
+    const claudeMd = readFileSync(join(root, 'CLAUDE.md'), 'utf-8');
+    const committed = JSON.parse(
+      readFileSync(join(root, 'openapi.json'), 'utf-8'),
+    ) as OpenApiFile;
+
+    const videoRoutes = (file: OpenApiFile) =>
+      Object.entries(file.paths)
+        .filter(([path]) => path.startsWith('/videos'))
+        .flatMap(([path, methods]) =>
+          Object.keys(methods).map(
+            (method) =>
+              `${method.toUpperCase()} ${path.replace(/{(\w+)}/g, ':$1')}`,
+          ),
+        )
+        .sort();
+
+    it('DOC-01 openapi.json holds every video route, with its request body', () => {
+      const routes = videoRoutes(document as unknown as OpenApiFile);
+
+      expect(routes).toHaveLength(7);
+      expect(videoRoutes(committed)).toEqual(routes);
+      expect(
+        Object.keys(committed.components.schemas.CreateVideoDto.properties),
+      ).toEqual(['filename', 'size_bytes', 'content_type', 'title']);
+    });
+
+    it('DOC-01 CLAUDE.md lists exactly the video routes that exist', () => {
+      const documented = [
+        ...claudeMd.matchAll(/^\| `((?:GET|POST) \/videos\S*)` \|/gm),
+      ].map(([, route]) => route);
+
+      expect(documented.sort()).toEqual(
+        videoRoutes(document as unknown as OpenApiFile),
+      );
+    });
+
+    it('DOC-01 CLAUDE.md names the queues, jobs, services and buckets in use', () => {
+      const compose = readFileSync(join(root, 'compose.yaml'), 'utf-8');
+      for (const service of ['video-worker', 'minio', 'minio-init', 'redis']) {
+        expect(compose).toContain(`\n  ${service}:\n`);
+        expect(claudeMd).toContain(`- \`${service}\` —`);
+      }
+      for (const name of [
+        VIDEO_PROCESSING_QUEUE,
+        PROCESS_VIDEO_JOB,
+        VIDEO_MAINTENANCE_QUEUE,
+        RECOVER_VIDEOS_JOB,
+        CLEAN_UP_UPLOADS_JOB,
+        'videos',
+        'thumbnails',
+      ]) {
+        expect(claudeMd).toContain(`\`${name}\``);
+      }
+    });
   });
 });

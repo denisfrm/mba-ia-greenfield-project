@@ -420,17 +420,17 @@ Linearized implementation order: SI-03.1 → SI-03.2 → SI-03.3 → SI-03.4 →
 
 ## Deliverables
 
-- [ ] Upload of up to 10 GiB straight to storage, with resume and automatic draft
-- [ ] Automatic processing with duration, metadata and thumbnail
-- [ ] Unique 11-character URL per video
-- [ ] Streaming with `206 Partial Content` and download with the original filename
-- [ ] Status cycle `draft → processing → ready | error` stored in the database
-- [ ] Recovery after worker or queue outages, and cleanup of abandoned uploads
-- [ ] MinIO, Redis and `video-worker` started by `docker compose up`
-- [ ] `CreateVideos` migration, reversible
-- [ ] One real 10 GiB upload with the API responding throughout
-- [ ] `CLAUDE.md`, `README.md`, `openapi.json` and the architecture diagram updated
-- [ ] Full suite passes (`docker compose exec nestjs-api npm test -- --runInBand`)
-- [ ] E2E tests pass (`docker compose exec nestjs-api npm run test:e2e`)
-- [ ] Type check passes (`docker compose exec nestjs-api npx tsc --noEmit`)
-- [ ] Lint passes (`docker compose exec nestjs-api npm run lint`)
+- [x] Upload of up to 10 GiB straight to storage, with resume and automatic draft
+- [x] Automatic processing with duration, metadata and thumbnail
+- [x] Unique 11-character URL per video
+- [x] Streaming with `206 Partial Content` and download with the original filename
+- [x] Status cycle `draft → processing → ready | error` stored in the database
+- [x] Recovery after worker or queue outages, and cleanup of abandoned uploads
+- [x] MinIO, Redis and `video-worker` started by `docker compose up`
+- [x] `CreateVideos` migration, reversible
+- [x] One real 10 GiB upload with the API responding throughout
+- [x] `CLAUDE.md`, `README.md`, `openapi.json` and the architecture diagram updated
+- [x] Full suite passes (`docker compose exec nestjs-api npm test -- --runInBand`)
+- [x] E2E tests pass (`docker compose exec nestjs-api npm run test:e2e`)
+- [x] Type check passes (`docker compose exec nestjs-api npx tsc --noEmit`)
+- [x] Lint passes (`docker compose exec nestjs-api npm run lint`)

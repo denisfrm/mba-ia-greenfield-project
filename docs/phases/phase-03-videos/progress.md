@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
-**SIs:** 8/9 completed
+**Status:** completed
+**SIs:** 9/9 completed
 
 ### SI-03.1 — Infrastructure and the minimal path
 - **Status:** completed
@@ -42,3 +42,8 @@
 - **Status:** completed
 - **Tests:** slice gate 123/123 passing (upload-cleanup.service.integration-spec.ts, worker.module.spec.ts and the earlier video suites)
 - **Observations:** none
+
+### SI-03.9 — Documentation
+- **Status:** completed
+- **Tests:** 12/12 passing in openapi-export.integration-spec.ts, 59/59 in the video e2e suites; `scripts/check-large-upload.sh` ok: 10 GiB sent in 9 s, ready after 10 s, 48 of 48 API requests answered during it
+- **Observations:** `openapi:export` now runs from the build. Through ts-node the Swagger plugin did not apply, so every request body, the auth ones included, was exported empty. The root `CLAUDE.md` still said `next-frontend` was not initialized; corrected.
